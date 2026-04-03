@@ -15,13 +15,11 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable()) // for your custom POST /login flow
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
-                                "/", "/home", "/login", "/logout", "/dashboard", "/api-view",
-                                "/css/**", "/js/**", "/images/**", "/webjars/**"
-                        ).permitAll()
+                                "/**"                  ).permitAll()
                         .anyRequest().authenticated()
                 )
                 .formLogin(form -> form.disable()) // disable Spring's default login page
-                .httpBasic(Customizer.withDefaults());
+                .httpBasic(httpBasic -> httpBasic.disable());
 
         return http.build();
     }

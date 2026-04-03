@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Route Trips</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header-card">
+    <h2>🛣️ Route with Trips</h2>
+</div>
+
+<!-- INPUT CARD -->
+<div class="table-container" style="margin-bottom:20px">
+
+    <form action="/route-view" method="get">
+
+        <label><b>Enter Route ID:</b></label>
+
+        <input type="number" name="routeId" required
+               style="padding:8px; margin:10px; border-radius:8px; border:1px solid #ccc;">
+
+        <button type="submit"
+                style="padding:8px 15px; background:#2a5298; color:white; border:none; border-radius:8px;">
+            Fetch Route
+        </button>
+
+    </form>
+
+</div>
+
+<!-- SHOW ROUTE INFO -->
+<div class="table-container" th:if="${route != null}">
+
+    <p>
+        <b>Route ID:</b>
+        <span th:text="${route['routeId']}"></span>
+    </p>
+
+
+
+</div>
+
+<!-- TABLE -->
+<div class="table-container" th:if="${trips != null}">
+
+    <table>
+
+        <tr>
+            <th>Trip ID</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Duration</th>
+        </tr>
+
+        <tr th:each="trip : ${trips}">
+            <td th:text="${trip['tripId']}"></td>
+            <td th:text="${trip['route']['fromCity']}"></td>
+            <td th:text="${trip['route']['toCity']}"></td>
+            <td th:text="${trip['duration']}"></td>
+        </tr>
+
+    </table>
+
+</div>
+
+</body>
+</html>
