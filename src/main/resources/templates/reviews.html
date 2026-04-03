@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reviews — BusGo</title>
+    <link rel="stylesheet" th:href="@{/css/api-view.css}" />
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+          rel="stylesheet" />
+</head>
+<body>
+
+<div class="bg-layer">
+    <div class="bg-shapes">
+        <div class="shape s1"></div>
+        <div class="shape s2"></div>
+        <div class="shape s3"></div>
+    </div>
+    <div class="bg-grid"></div>
+</div>
+
+<div class="page-wrapper">
+    <nav class="topnav">
+        <div class="nav-left">
+            <a th:href="@{/dashboard}" class="btn-back" title="Back to Dashboard">
+                <i class="fas fa-arrow-left"></i>
+            </a>
+            <a href="/" class="nav-logo">
+                <div class="logo-icon"><i class="fas fa-bus-alt"></i></div>
+                <span>BusGo</span>
+            </a>
+            <div class="nav-divider"></div>
+            <div class="nav-breadcrumb">
+                <a th:href="@{/dashboard}">Dashboard</a>
+                <i class="fas fa-chevron-right"></i>
+                <span>Reviews</span>
+            </div>
+        </div>
+        <div class="nav-right">
+            <div class="dev-badge">
+                <i class="fas fa-star"></i>
+                <span>Reviews</span>
+            </div>
+        </div>
+    </nav>
+
+    <main class="content">
+        <section class="error-section fade-in" th:if="${error}">
+            <div class="error-card">
+                <div class="error-icon"><i class="fas fa-exclamation-triangle"></i></div>
+                <div class="error-content">
+                    <h3>Failed to Load Reviews</h3>
+                    <p th:text="${error}">Something went wrong.</p>
+                </div>
+                <a th:href="@{/dashboard}" class="btn btn-retry">
+                    <i class="fas fa-arrow-left"></i> Back to Dashboard
+                </a>
+            </div>
+        </section>
+
+        <section class="table-section fade-in" th:if="${tableRows != null && !#lists.isEmpty(tableRows)}">
+            <div class="table-card">
+                <div class="table-toolbar">
+                    <div class="toolbar-left">
+                        <div class="toolbar-info">
+                            <i class="fas fa-check-circle"></i>
+                            <span>Showing <strong th:text="${#lists.size(tableRows)}">0</strong> reviews</span>
+                        </div>
+                    </div>
+                    <div class="toolbar-right">
+                        <div class="search-box">
+                            <i class="fas fa-search"></i>
+                            <input type="text" id="tableSearch" placeholder="Search reviews…" />
+                        </div>
+                    </div>
+                </div>
+                <div class="table-scroll">
+                    <table class="data-table" id="dataTable">
+                        <thead>
+                        <tr>
+                            <th class="col-index">#</th>
+                            <th th:each="h : ${headers}" th:text="${h}">Column</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="rowCells, rowIter : ${tableRows}">
+                            <td class="col-index" th:text="${rowIter.count}">1</td>
+                            <td th:each="cell : ${rowCells}">
+                                <span class="null-val" th:if="${cell == null}">null</span>
+                                <span th:if="${cell != null}" th:text="${cell}">Value</span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section class="empty-section fade-in" th:if="${tableRows != null && #lists.isEmpty(tableRows)}">
+            <div class="empty-card">
+                <div class="empty-icon"><i class="fas fa-inbox"></i></div>
+                <h3>No Reviews Found</h3>
+                <p>There are no reviews to display.</p>
+                <a th:href="@{/dashboard}" class="btn btn-outline-sm">
+                    <i class="fas fa-arrow-left"></i> Back to Dashboard
+                </a>
+            </div>
+        </section>
+
+        <div class="back-section fade-in delay-2">
+            <a th:href="@{/dashboard}" class="back-link">
+                <i class="fas fa-arrow-left"></i>
+                <span>Back to Dashboard</span>
+            </a>
+        </div>
+    </main>
+
+    <footer class="page-footer">
+        <p>&copy; 2025 BusGo — Developer Evaluation Dashboard</p>
+    </footer>
+</div>
+
+<script>
+    const searchInput = document.getElementById('tableSearch');
+    if (searchInput) {
+        searchInput.addEventListener('input', function () {
+            const query = this.value.toLowerCase();
+            document.querySelectorAll('#dataTable tbody tr').forEach(row => {
+                row.style.display = row.textContent.toLowerCase().includes(query) ? '' : 'none';
+            });
+        });
+    }
+</script>
+</body>
+</html>

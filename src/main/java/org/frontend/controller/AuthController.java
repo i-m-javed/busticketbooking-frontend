@@ -1,17 +1,17 @@
 package org.frontend.controller;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
-
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.client.RestTemplate;
 import jakarta.servlet.http.HttpSession;
 
@@ -20,9 +20,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-
 @Controller
 public class AuthController {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
+    private static final String TOKEN = "token";
+    private static final String ERROR = "error";
+    private static final String REDIRECT_LOGIN = "redirect:/login";
 
     private final RestTemplate restTemplate;
 
@@ -54,64 +58,91 @@ public class AuthController {
         request.put("password", password);
 
         try {
-            ResponseEntity<Map> response =
-                    restTemplate.postForEntity(url, request, Map.class);
+            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
+                    url, HttpMethod.POST, new HttpEntity<>(request),
+                    new ParameterizedTypeReference<Map<String, Object>>() {});
 
-            String token = (String) response.getBody().get("token");
-            session.setAttribute("token", token);
+            Map<String, Object> body = response.getBody();
+            if (body == null) {
+                model.addAttribute(ERROR, "Empty response from server");
+                return "login";
+            }
+            session.setAttribute(TOKEN, (String) body.get(TOKEN));
             session.setAttribute("email", email);
-
-            // 👉 next step me use karenge
             return "redirect:/dashboard";
 
         } catch (Exception e) {
-            model.addAttribute("error", "Invalid credentials");
+            model.addAttribute(ERROR, "Invalid credentials");
             return "login";
         }
     }
 
     @GetMapping("/dashboard")
     public String dashboard(Model model, HttpSession session) {
-
-        String token = (String) session.getAttribute("token");
-
-        if (token == null) {
-            return "redirect:/login";
+        if (session.getAttribute(TOKEN) == null) {
+            return REDIRECT_LOGIN;
         }
 
-        String url = "http://localhost:8085/api/dashboard";
-
         try {
-            HttpHeaders headers = new HttpHeaders();
-            headers.set("Authorization", "Bearer " + token);
-
-            HttpEntity<String> entity = new HttpEntity<>(headers);
-
-            ResponseEntity<Map> response = restTemplate.exchange(
-                    url,
+            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
+                    "http://localhost:8085/api/dashboard",
                     HttpMethod.GET,
-                    entity,
-                    Map.class
-            );
+                    buildAuthEntity(session),
+                    new ParameterizedTypeReference<Map<String, Object>>() {});
 
             Map<String, Object> body = response.getBody();
-
+            if (body == null) {
+                model.addAttribute(ERROR, "Empty response from server");
+                return "dashboard";
+            }
             model.addAttribute("name", body.get("name"));
             model.addAttribute("features", body.get("features"));
-
             return "dashboard";
 
         } catch (Exception e) {
-            session.invalidate(); // token invalid ho gaya
-            return "redirect:/login";
+            session.invalidate();
+            return REDIRECT_LOGIN;
         }
     }
 
 
+    @GetMapping("/bookings")
+    public String bookings(HttpSession session, Model model) {
+        if (session.getAttribute(TOKEN) == null) return REDIRECT_LOGIN;
+        try {
+            ResponseEntity<List<Object>> res = restTemplate.exchange(
+                    "http://localhost:8085/api/bookings/", HttpMethod.GET,
+                    buildAuthEntity(session),
+                    new ParameterizedTypeReference<List<Object>>() {});
+            List<Object> body = res.getBody();
+            model.addAttribute("bookings", body != null ? body : List.of());
+        } catch (Exception e) {
+            model.addAttribute(ERROR, e.getMessage());
+        }
+        return "bookings";
+    }
+
+    @GetMapping("/reviews")
+    public String reviews(@RequestParam Long customerId, HttpSession session, Model model) {
+        if (session.getAttribute(TOKEN) == null) return REDIRECT_LOGIN;
+        try {
+            ResponseEntity<List<Object>> res = restTemplate.exchange(
+                    "http://localhost:8085/api/trips/customer/" + customerId + "/reviews",
+                    HttpMethod.GET, buildAuthEntity(session),
+                    new ParameterizedTypeReference<List<Object>>() {});
+            List<Object> body = res.getBody();
+            model.addAttribute("reviews", body != null ? body : List.of());
+            model.addAttribute("customerId", customerId);
+        } catch (Exception e) {
+            model.addAttribute(ERROR, e.getMessage());
+        }
+        return "reviews";
+    }
+
     @GetMapping("/logout")
     public String logout(HttpSession session) {
         session.invalidate();
-        return "redirect:/login";
+        return REDIRECT_LOGIN;
     }
 
     @GetMapping("/api-view")
@@ -126,21 +157,12 @@ public class AuthController {
 
         try {
             String baseUrl = "http://localhost:8085";
-
-            HttpHeaders requestHeaders = new HttpHeaders();
-            String token = (String) session.getAttribute("token");
-            if (token != null && !token.isBlank()) {
-                requestHeaders.set("Authorization", "Bearer " + token);
-            }
-
-            System.out.println("Making API call to: " + baseUrl + endpoint);
-
-            HttpEntity<Void> entity = new HttpEntity<>(requestHeaders);
+            log.info("Making API call to: {}", baseUrl + endpoint);
 
             ResponseEntity<Object> response = restTemplate.exchange(
                     baseUrl + endpoint,
                     HttpMethod.GET,
-                    entity,
+                    buildAuthEntity(session),
                     Object.class
             );
 
@@ -190,7 +212,7 @@ public class AuthController {
             model.addAttribute("tableRows", tableRows);
 
         } catch (Exception e) {
-            model.addAttribute("error", e.getMessage());
+            model.addAttribute(ERROR, e.getMessage());
             model.addAttribute("headers", List.of());
             model.addAttribute("rows", List.of());
             model.addAttribute("tableRows", List.of());
@@ -200,6 +222,15 @@ public class AuthController {
     }
 
 
+
+    private HttpEntity<Void> buildAuthEntity(HttpSession session) {
+        HttpHeaders headers = new HttpHeaders();
+        String token = (String) session.getAttribute(TOKEN);
+        if (token != null && !token.isBlank()) {
+            headers.set("Authorization", "Bearer " + token);
+        }
+        return new HttpEntity<>(headers);
+    }
 
     private void flattenMap(String prefix, Map<?, ?> source, Map<String, Object> target) {
         for (Map.Entry<?, ?> entry : source.entrySet()) {
