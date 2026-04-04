@@ -14,6 +14,7 @@ public class AyushViewController {
 
     private final RestTemplate restTemplate = new RestTemplate();
 
+    //Route-View
     @GetMapping("/route-view")
     public String routeView(@RequestParam(required = false) Integer routeId, Model model) {
 
@@ -30,7 +31,7 @@ public class AyushViewController {
         return "route";
     }
 
-    // 🔹 AGENCY VIEW
+    //  AGENCY VIEW
     @GetMapping("/agency-view")
     public String agencyView(Model model) {
 
