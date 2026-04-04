@@ -1,67 +1,79 @@
 package org.frontend.controller;
 
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Controller;
-
-import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseBody;
-import org.springframework.web.client.RestTemplate;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.*;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestTemplate;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
+import java.util.*;
 
 @Controller
 public class AuthController {
 
+    private static final String API_BASE = "http://localhost:8085";
     private final RestTemplate restTemplate;
 
     public AuthController(RestTemplate restTemplate) {
         this.restTemplate = restTemplate;
     }
 
-    @GetMapping({"/","/home"})
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  PUBLIC PAGES
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    @GetMapping({"/", "/home"})
     public String home() {
         return "home";
     }
 
     @GetMapping("/login")
-    public String login() {
+    public String loginPage() {
         return "login";
     }
 
+    @GetMapping("/logout")
+    public String logout(HttpSession session) {
+        session.invalidate();
+        return "redirect:/login";
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  LOGIN
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     @PostMapping("/login")
     public String login(@RequestParam String email,
                         @RequestParam String password,
                         Model model,
                         HttpSession session) {
-
-        String url = "http://localhost:8085/api/auth/login";
-
-        Map<String, String> request = new HashMap<>();
-        request.put("email", email);
-        request.put("password", password);
-
         try {
-            ResponseEntity<Map> response =
-                    restTemplate.postForEntity(url, request, Map.class);
+            Map<String, String> body = Map.of("email", email.trim(), "password", password);
 
-            String token = (String) response.getBody().get("token");
+
+            ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
+                    API_BASE + "/api/auth/login",
+                    HttpMethod.POST,
+                    new HttpEntity<>(body),
+                    new ParameterizedTypeReference<Map<String, Object>>() {}
+            );
+
+            Map<String, Object> responseBody = res.getBody();
+            if (responseBody == null) {
+                model.addAttribute("error", "Login failed");
+                return "login";
+            }
+
+            String token = (String) responseBody.get("token");
+            if (token == null || token.isBlank()) {
+                model.addAttribute("error", "Login failed");
+                return "login";
+            }
+
             session.setAttribute("token", token);
-            session.setAttribute("email", email);
-
-            // 👉 next step me use karenge
+            session.setAttribute("email", email.trim());
             return "redirect:/dashboard";
 
         } catch (Exception e) {
@@ -70,154 +82,215 @@ public class AuthController {
         }
     }
 
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  DASHBOARD
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
     @GetMapping("/dashboard")
     public String dashboard(Model model, HttpSession session) {
-
         String token = (String) session.getAttribute("token");
 
-        if (token == null) {
-            return "redirect:/login";
-        }
-
-        String url = "http://localhost:8085/api/dashboard";
+        if (token == null) return "redirect:/login";
 
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.set("Authorization", "Bearer " + token);
 
-            HttpEntity<String> entity = new HttpEntity<>(headers);
-
-            ResponseEntity<Map> response = restTemplate.exchange(
-                    url,
+            ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
+                    API_BASE + "/api/dashboard",
                     HttpMethod.GET,
-                    entity,
-                    Map.class
+                    new HttpEntity<>(headers),
+                    new ParameterizedTypeReference<Map<String, Object>>() {}
             );
 
-            Map<String, Object> body = response.getBody();
+            Map<String, Object> data = res.getBody();
 
-            model.addAttribute("name", body.get("name"));
-            model.addAttribute("features", body.get("features"));
-
+            model.addAttribute("name", data.get("name"));
+            model.addAttribute("features", data.get("features"));
             return "dashboard";
 
         } catch (Exception e) {
-            session.invalidate(); // token invalid ho gaya
+            session.invalidate();
             return "redirect:/login";
         }
     }
 
-
-    @GetMapping("/logout")
-    public String logout(HttpSession session) {
-        session.invalidate();
-        return "redirect:/login";
-    }
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  API VIEW — ROUTE TO SPECIFIC TEMPLATES
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     @GetMapping("/api-view")
-    public String apiView(
-            @RequestParam("endpoint") String endpoint,
-            @RequestParam(value = "title", defaultValue = "API Response") String title,
-            Model model,
-            HttpSession session) {
+    public String apiView(@RequestParam String endpoint,
+                          @RequestParam(defaultValue = "API Response") String title,
+                          Model model,
+                          HttpSession session) {
 
         model.addAttribute("title", title);
         model.addAttribute("endpoint", endpoint);
 
         try {
-            String baseUrl = "http://localhost:8085";
-
-            HttpHeaders requestHeaders = new HttpHeaders();
             String token = (String) session.getAttribute("token");
+            System.out.println("Token in session: " + token);
+
+            HttpHeaders headers = new HttpHeaders();
             if (token != null && !token.isBlank()) {
-                requestHeaders.set("Authorization", "Bearer " + token);
+                headers.set("Authorization", "Bearer " + token);
             }
 
-            System.out.println("Making API call to: " + baseUrl + endpoint);
+            System.out.println(API_BASE+endpoint);
 
-            HttpEntity<Void> entity = new HttpEntity<>(requestHeaders);
-
-            ResponseEntity<Object> response = restTemplate.exchange(
-                    baseUrl + endpoint,
+            ResponseEntity<Object> res = restTemplate.exchange(
+                    API_BASE + endpoint,
                     HttpMethod.GET,
-                    entity,
+                    new HttpEntity<>(headers),
                     Object.class
             );
 
-            Object body = response.getBody();
-            List<Map<String, Object>> rows = new ArrayList<>();
-            List<String> headers = new ArrayList<>();
-
-            if (body instanceof List<?> list) {
-                for (Object item : list) {
-                    if (item instanceof Map<?, ?> map) {
-                        Map<String, Object> flatRow = new HashMap<>();
-                        flattenMap("", map, flatRow);
-                        rows.add(flatRow);
-                    } else {
-                        rows.add(Map.of("value", item));
-                    }
-                }
-            } else if (body instanceof Map<?, ?> map) {
-                Map<String, Object> flatRow = new HashMap<>();
-                flattenMap("", map, flatRow);
-                rows.add(flatRow);
-            } else if (body != null) {
-                rows.add(Map.of("value", body));
-            }
-
-            for (Map<String, Object> row : rows) {
-                for (String key : row.keySet()) {
-                    if (!headers.contains(key)) {
-                        headers.add(key);
-                    }
-                }
-            }
-
-            // Build display-safe table cells in Java.
-            List<List<String>> tableRows = new ArrayList<>();
-            for (Map<String, Object> row : rows) {
-                List<String> cells = new ArrayList<>();
-                for (String h : headers) {
-                    Object value = row.get(h);
-                    cells.add(value == null ? "" : String.valueOf(value));
-                }
-                tableRows.add(cells);
-            }
-
-            model.addAttribute("headers", headers);
-            model.addAttribute("rows", rows);
-            model.addAttribute("tableRows", tableRows);
+            Object data = res.getBody();
+            return resolveView(endpoint, data, model);
 
         } catch (Exception e) {
             model.addAttribute("error", e.getMessage());
-            model.addAttribute("headers", List.of());
-            model.addAttribute("rows", List.of());
-            model.addAttribute("tableRows", List.of());
+            return "views/error-view";
         }
-
-        return "api-view";
     }
 
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  VIEW RESOLVER — ALL 12 ENDPOINTS
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+    @SuppressWarnings("unchecked")
+    private String resolveView(String ep, Object data, Model m) {
 
-    private void flattenMap(String prefix, Map<?, ?> source, Map<String, Object> target) {
-        for (Map.Entry<?, ?> entry : source.entrySet()) {
-            String key = prefix.isEmpty()
-                    ? String.valueOf(entry.getKey())
-                    : prefix + "." + entry.getKey();
+        if (data == null) {
+            m.addAttribute("jsonData", "{}");
+            return "views/generic-view";
+        }
 
-            Object value = entry.getValue();
+        // ── SINGLE OBJECT RESPONSES ──
 
-            if (value instanceof Map<?, ?> nestedMap) {
-                flattenMap(key, nestedMap, target);
-            } else if (value instanceof List<?> list) {
-                target.put(key, list.toString());
-            } else {
-                target.put(key, value);
+        // 1. GET /api/trips/{id} --> correct
+        if (ep.matches("/api/trips/\\d+/?")) {
+            if (data instanceof Map) {
+                Map<String, Object> map = (Map<String, Object>) data;
+                m.addAttribute("trip", map);
+                m.addAttribute("bus", map.get("bus"));
+                m.addAttribute("route", map.get("route"));
+                m.addAttribute("drivers", map.get("drivers"));
+                return "views/trip-detail";
             }
         }
+
+        // 2. GET /api/customers/{id} --> correct
+        if (ep.matches("/api/customers/\\d+/?")) {
+            if (data instanceof Map) {
+                Map<String, Object> map = (Map<String, Object>) data;
+                m.addAttribute("customer", map);
+                m.addAttribute("address", map.get("address"));
+                return "views/customer-detail";
+            }
+        }
+
+        // 3. GET /api/routes/{id}/trips --> correct
+        if (ep.matches("/api/routes/\\d+/trips/?")) {
+            if (data instanceof Map) {
+                Map<String, Object> map = (Map<String, Object>) data;
+                m.addAttribute("routeId", map.get("routeId"));
+                m.addAttribute("trips", map.get("trips"));
+                return "views/route-trips";
+            }
+        }
+
+        // 4. GET /api/drivers/{id}/upcoming-trips -> correct
+        if (ep.matches("/api/drivers/\\d+/upcoming-trips/?")) {
+            if (data instanceof Map) {
+                Map<String, Object> map = (Map<String, Object>) data;
+                m.addAttribute("driver", map);
+                m.addAttribute("upcomingTrips", map.get("upcomingTrips"));
+                return "views/driver-upcoming-trips";
+            }
+        }
+
+        // ── LIST RESPONSES ──
+
+        // 5. GET /agencies/offices/resources -> correct
+        if (ep.contains("/agencies/offices/resources")) {
+            m.addAttribute("offices", toList(data));
+            return "views/office-resources";
+        }
+
+        // 6. GET /api/trips/completed (with query params)
+        if (ep.startsWith("/api/trips/completed")) {
+            m.addAttribute("tripCounts", toList(data));  // ← correct model attribute
+            return "views/driver-trip-count";            // ← correct view
+        }
+
+        // 7. GET /api/trips/route/{id}
+        if (ep.matches("/api/trips/route/\\d+/?")) {
+            m.addAttribute("trips", toList(data));
+            return "views/trips-list";
+        }
+
+        // 8. GET /api/trips (must come AFTER more specific /api/trips/* patterns)
+        if (ep.equals("/api/trips") || ep.equals("/api/trips/")) {
+            m.addAttribute("trips", toList(data));
+            return "views/trips-list";
+        }
+
+        // 9. GET /api/agencies (with query params like ?city=...)
+        if (ep.startsWith("/api/agencies")) {
+            m.addAttribute("agencies", toList(data));
+            return "views/agencies-list";
+        }
+        // In resolveView() — ADD this BEFORE the generic trips check
+
+
+
+        // 10. GET /api/customers/bookings-payments
+        if (ep.contains("bookings-payments")) {
+            m.addAttribute("bookingPayments", toList(data));
+            return "views/booking-payments";
+        }
+
+        // 11. GET /api/bookings/
+        if (ep.startsWith("/api/bookings")) {
+            m.addAttribute("bookings", toList(data));
+            return "views/bookings-list";
+        }
+
+        // 12. GET /api/trips/customer/{id}/reviews
+        if (ep.contains("/reviews")) {
+            m.addAttribute("reviews", toList(data));
+            return "views/reviews-list";
+        }
+
+        // ── FALLBACK ──
+        m.addAttribute("jsonData", data.toString());
+        return "views/generic-view";
     }
 
-}
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  HELPER
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> toList(Object data) {
+        if (data instanceof List) {
+            List<?> rawList = (List<?>) data;
+            List<Map<String, Object>> result = new ArrayList<>();
+
+            for (Object item : rawList) {
+                if (item instanceof Map) {
+                    result.add((Map<String, Object>) item);
+                }
+            }
+            return result;
+        }
+
+        if (data instanceof Map) {
+            return List.of((Map<String, Object>) data);
+        }
+
+        return List.of();
+    }
+}

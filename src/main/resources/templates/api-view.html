@@ -29,7 +29,7 @@
     <!-- ── TOP NAV ── -->
     <nav class="topnav">
         <div class="nav-left">
-            <a th:href="@{/dashboard}" class="btn-back" title="Back to Dashboard">
+            <a th:href="@{/dashboard}" class="btn-back">
                 <i class="fas fa-arrow-left"></i>
             </a>
             <a href="/" class="nav-logo">
@@ -77,15 +77,9 @@
                     </div>
 
                     <div class="api-header-right">
-                        <!-- Row Count -->
-                        <div class="result-badge" th:if="${rows != null}">
-                            <i class="fas fa-table"></i>
-                            <span th:text="${#lists.size(rows)} + ' Records'">0 Records</span>
-                        </div>
-                        <!-- Column Count -->
-                        <div class="result-badge" th:if="${headers != null}">
-                            <i class="fas fa-columns"></i>
-                            <span th:text="${#lists.size(headers)} + ' Fields'">0 Fields</span>
+                        <div class="result-badge" th:if="${hasData}">
+                            <i class="fas fa-check-circle"></i>
+                            <span>Success</span>
                         </div>
                     </div>
                 </div>
@@ -108,78 +102,77 @@
             </div>
         </section>
 
-        <!-- ── EMPTY STATE ── -->
-        <section class="empty-section fade-in delay-1" th:if="${rows != null && #lists.isEmpty(rows)}">
-            <div class="empty-card">
-                <div class="empty-icon">
-                    <i class="fas fa-inbox"></i>
-                </div>
-                <h3>No Data Found</h3>
-                <p>This endpoint returned an empty response.</p>
-                <a th:href="@{/dashboard}" class="btn btn-outline-sm">
-                    <i class="fas fa-arrow-left"></i> Back to Dashboard
-                </a>
-            </div>
-        </section>
+        <!-- ── DATA VIEWER ── -->
+        <section class="viewer-section fade-in delay-1" th:if="${hasData}">
+            <div class="viewer-card">
 
-        <!-- ── DATA TABLE ── -->
-        <section class="table-section fade-in delay-1" th:if="${tableRows != null && !#lists.isEmpty(tableRows)}">
-            <div class="table-card">
+                <!-- View Mode Tabs -->
+                <div class="viewer-tabs">
+                    <button class="tab-btn active" data-view="tree">
+                        <i class="fas fa-sitemap"></i> Tree View
+                    </button>
+                    <button class="tab-btn" data-view="table" th:if="${isTableFriendly}">
+                        <i class="fas fa-table"></i> Table View
+                    </button>
+                    <button class="tab-btn" data-view="json">
+                        <i class="fas fa-code"></i> Raw JSON
+                    </button>
 
-                <!-- Table Toolbar -->
-                <div class="table-toolbar">
-                    <div class="toolbar-left">
-                        <div class="toolbar-info">
-                            <i class="fas fa-check-circle"></i>
-                            <span>
-          Showing <strong th:text="${#lists.size(tableRows)}">0</strong> records
-          with <strong th:text="${#lists.size(headers)}">0</strong> columns
-        </span>
-                        </div>
-                    </div>
-                    <div class="toolbar-right">
-                        <div class="search-box">
-                            <i class="fas fa-search"></i>
-                            <input type="text" id="tableSearch" placeholder="Search in table…" />
-                        </div>
+                    <div class="tab-actions">
+                        <button class="btn-tool" id="copyBtn" title="Copy JSON">
+                            <i class="fas fa-copy"></i>
+                        </button>
+                        <button class="btn-tool" id="expandAll" title="Expand All">
+                            <i class="fas fa-plus-square"></i>
+                        </button>
+                        <button class="btn-tool" id="collapseAll" title="Collapse All">
+                            <i class="fas fa-minus-square"></i>
+                        </button>
                     </div>
                 </div>
 
-                <!-- Table -->
-                <div class="table-scroll">
-                    <table class="data-table" id="dataTable">
-                        <thead>
-                        <tr>
-                            <th class="col-index">#</th>
-                            <th th:each="h : ${headers}" th:text="${h}">Column</th>
-                        </tr>
-                        </thead>
-                        <tbody>
-                        <tr th:each="rowCells, rowIter : ${tableRows}">
-                            <td class="col-index" th:text="${rowIter.count}">1</td>
-                            <td th:each="cell : ${rowCells}">
-                                <span class="null-val" th:if="${cell == null}">null</span>
-                                <span class="bool-true" th:if="${cell != null && cell.toString() == 'true'}">
-              <i class="fas fa-check"></i> true
-            </span>
-                                <span class="bool-false" th:if="${cell != null && cell.toString() == 'false'}">
-              <i class="fas fa-times"></i> false
-            </span>
-                                <span th:if="${cell != null && cell.toString() != 'true' && cell.toString() != 'false'}"
-                                      th:text="${cell}">Value</span>
-                            </td>
-                        </tr>
-                        </tbody>
-                    </table>
+                <!-- ═══ TREE VIEW ═══ -->
+                <div class="view-panel active" id="treeView">
+                    <div class="json-tree" id="jsonTree"></div>
                 </div>
 
-                <!-- Table Footer -->
-                <div class="table-footer">
-    <span class="footer-info">
-      <i class="fas fa-info-circle"></i>
-      Data fetched from <code th:text="${endpoint}">/api/…</code>
-    </span>
+                <!-- ═══ TABLE VIEW ═══ -->
+                <div class="view-panel" id="tableView" th:if="${isTableFriendly}">
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                            <tr>
+                                <th class="col-index">#</th>
+                                <th th:each="h : ${tableHeaders}" th:text="${h}">Column</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="row, iter : ${tableRows}">
+                                <td class="col-index" th:text="${iter.count}">1</td>
+                                <td th:each="h : ${tableHeaders}">
+                                    <span th:if="${row[h] == null}" class="null-val">null</span>
+                                    <span th:if="${row[h] != null && row[h].toString() == 'true'}" class="bool-true">
+                      <i class="fas fa-check"></i> true
+                    </span>
+                                    <span th:if="${row[h] != null && row[h].toString() == 'false'}" class="bool-false">
+                      <i class="fas fa-times"></i> false
+                    </span>
+                                    <span th:if="${row[h] != null
+                               && row[h].toString() != 'true'
+                               && row[h].toString() != 'false'}"
+                                          th:text="${row[h]}">Value</span>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
+
+                <!-- ═══ RAW JSON VIEW ═══ -->
+                <div class="view-panel" id="jsonView">
+                    <pre class="json-code"><code id="jsonCode" th:text="${jsonData}"></code></pre>
+                </div>
+
             </div>
         </section>
 
@@ -199,19 +192,202 @@
     </footer>
 </div>
 
-<script>
-    // ── Client-side table search/filter ──
-    const searchInput = document.getElementById('tableSearch');
-    if (searchInput) {
-        searchInput.addEventListener('input', function () {
-            const query = this.value.toLowerCase();
-            const rows  = document.querySelectorAll('#dataTable tbody tr');
+<!-- Toast -->
+<div class="toast" id="toast">
+    <i class="toast-icon fas"></i>
+    <span class="toast-msg"></span>
+</div>
 
-            rows.forEach(row => {
-                const text = row.textContent.toLowerCase();
-                row.style.display = text.includes(query) ? '' : 'none';
+<script th:inline="javascript">
+    /*<![CDATA[*/
+    const jsonData = /*[[${jsonData}]]*/ '{}';
+    /*]]>*/
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  JSON TREE RENDERER
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    function renderTree(data, container) {
+        container.innerHTML = '';
+        const tree = document.createElement('ul');
+        tree.className = 'tree-root';
+        buildTree(data, tree);
+        container.appendChild(tree);
+    }
+
+    function buildTree(data, parent) {
+        if (Array.isArray(data)) {
+            data.forEach((item, index) => {
+                const li = document.createElement('li');
+                li.className = 'tree-node';
+
+                if (typeof item === 'object' && item !== null) {
+                    const toggle = document.createElement('span');
+                    toggle.className = 'tree-toggle';
+                    toggle.innerHTML = '<i class="fas fa-chevron-down"></i>';
+                    toggle.addEventListener('click', () => toggleNode(li));
+
+                    const key = document.createElement('span');
+                    key.className = 'tree-key array-key';
+                    key.textContent = `[${index}]`;
+
+                    const type = document.createElement('span');
+                    type.className = 'tree-type';
+                    type.textContent = Array.isArray(item) ? 'Array' : 'Object';
+
+                    li.appendChild(toggle);
+                    li.appendChild(key);
+                    li.appendChild(type);
+
+                    const childUl = document.createElement('ul');
+                    childUl.className = 'tree-children';
+                    buildTree(item, childUl);
+                    li.appendChild(childUl);
+                } else {
+                    const key = document.createElement('span');
+                    key.className = 'tree-key';
+                    key.textContent = `[${index}]`;
+
+                    const value = document.createElement('span');
+                    value.className = 'tree-value ' + getValueType(item);
+                    value.textContent = formatValue(item);
+
+                    li.appendChild(key);
+                    li.appendChild(value);
+                }
+
+                parent.appendChild(li);
             });
+        } else if (typeof data === 'object' && data !== null) {
+            Object.entries(data).forEach(([key, value]) => {
+                const li = document.createElement('li');
+                li.className = 'tree-node';
+
+                if (typeof value === 'object' && value !== null) {
+                    const toggle = document.createElement('span');
+                    toggle.className = 'tree-toggle';
+                    toggle.innerHTML = '<i class="fas fa-chevron-down"></i>';
+                    toggle.addEventListener('click', () => toggleNode(li));
+
+                    const keySpan = document.createElement('span');
+                    keySpan.className = 'tree-key';
+                    keySpan.textContent = key;
+
+                    const type = document.createElement('span');
+                    type.className = 'tree-type';
+                    type.textContent = Array.isArray(value) ? `Array(${value.length})` : 'Object';
+
+                    li.appendChild(toggle);
+                    li.appendChild(keySpan);
+                    li.appendChild(type);
+
+                    const childUl = document.createElement('ul');
+                    childUl.className = 'tree-children';
+                    buildTree(value, childUl);
+                    li.appendChild(childUl);
+                } else {
+                    const keySpan = document.createElement('span');
+                    keySpan.className = 'tree-key';
+                    keySpan.textContent = key;
+
+                    const valueSpan = document.createElement('span');
+                    valueSpan.className = 'tree-value ' + getValueType(value);
+                    valueSpan.textContent = formatValue(value);
+
+                    li.appendChild(keySpan);
+                    li.appendChild(valueSpan);
+                }
+
+                parent.appendChild(li);
+            });
+        }
+    }
+
+    function toggleNode(node) {
+        node.classList.toggle('collapsed');
+    }
+
+    function getValueType(val) {
+        if (val === null) return 'null';
+        if (typeof val === 'boolean') return 'boolean';
+        if (typeof val === 'number') return 'number';
+        if (typeof val === 'string') return 'string';
+        return '';
+    }
+
+    function formatValue(val) {
+        if (val === null) return 'null';
+        if (typeof val === 'boolean') return val.toString();
+        if (typeof val === 'string') return `"${val}"`;
+        return String(val);
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  TAB SWITCHING
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const view = btn.dataset.view;
+
+            // Update active tab
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            // Update active panel
+            document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
+            if (view === 'tree') document.getElementById('treeView').classList.add('active');
+            if (view === 'table') document.getElementById('tableView').classList.add('active');
+            if (view === 'json') document.getElementById('jsonView').classList.add('active');
         });
+    });
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  TOOLBAR ACTIONS
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    document.getElementById('copyBtn')?.addEventListener('click', () => {
+        navigator.clipboard.writeText(jsonData).then(() => {
+            showToast('success', 'JSON copied to clipboard!');
+        });
+    });
+
+    document.getElementById('expandAll')?.addEventListener('click', () => {
+        document.querySelectorAll('.tree-node.collapsed').forEach(n => n.classList.remove('collapsed'));
+    });
+
+    document.getElementById('collapseAll')?.addEventListener('click', () => {
+        document.querySelectorAll('.tree-node').forEach(n => {
+            if (n.querySelector('.tree-children')) {
+                n.classList.add('collapsed');
+            }
+        });
+    });
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  INIT
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    if (jsonData && jsonData !== '{}') {
+        try {
+            const parsed = JSON.parse(jsonData);
+            renderTree(parsed, document.getElementById('jsonTree'));
+        } catch (e) {
+            console.error('JSON parse error:', e);
+        }
+    }
+
+    // Toast
+    function showToast(type, msg) {
+        const toast = document.getElementById('toast');
+        const icon = toast.querySelector('.toast-icon');
+        const text = toast.querySelector('.toast-msg');
+
+        toast.className = `toast show ${type}`;
+        icon.className = `toast-icon fas ${type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'}`;
+        text.textContent = msg;
+
+        setTimeout(() => toast.classList.remove('show'), 3000);
     }
 
     // Fade in
